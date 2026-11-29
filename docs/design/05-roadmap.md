@@ -324,6 +324,27 @@ Design: `09-spark.md`. **Approved 2026-11-20. Built: M9.0 to M9.8, the real-node
 - [x] **Release v0.5.0** with the Spark module on by default, once the fixed image release exists for its notes and `docs/install.md` to point at.
   Done: tagged on the merge of this roadmap entry.
 
+## M10 — Queues (SQS-like, on NATS JetStream)
+
+Design: `10-queues.md`. **Approved 2026-11-29; not started.** Decisions from the owner (§11, every recommendation taken): NATS embedded in kumod as a library, with JetStream on its own file store; applications use the NATS client libraries with Kumo-issued access keys, and the console has a try-it panel; v1 is standard queues with delay and dead-letter queues, FIFO later; ids `que-` and `qak-`, API `/api/v1/sqs`, console "Queues"; `KUMO_QUEUES` off by default until M10.7 passes; the new dependencies `github.com/nats-io/nats-server/v2` and `github.com/nats-io/nats.go`; the listener reachable from every VPC through its gateway, and from the LAN only if the operator opens the port.
+
+- [ ] **M10.0 Spike**: embed the current nats-server release in a throwaway test and check every row of `10-queues.md` section 4.
+  AC: a written finding per row (work-queue stream with one shared pull consumer, `ack_wait` and in-progress acks, delayed negative acks, `max_deliver` and its advisory captured in a stream, message schedules for delays, bcrypt users, a reload of users and permissions that leaves other connections up, a restart that keeps every message); `10-queues.md` corrected in the same PR; the binary's size growth measured; `CGO_ENABLED=0` still builds.
+- [ ] **M10.1 Broker**: `internal/queue` -- the `Broker` interface, the embedded NATS implementation, the fake; started and stopped with kumod; the startup rebuild of accounts, users, streams and consumers from SQLite.
+  AC: the same contract suite passes on the fake and on the embedded server (send, receive, delete, visibility expiry, change of visibility, delay, purge, stats); a kumod restart keeps messages; a stream without a row is reported, not deleted.
+- [ ] **M10.2 Data model**: migration `0010_queues.sql` (`queues`, `queue_access_keys`, `queue_grants`), `que-` and `qak-` in `internal/id`; `02-data-model.md` updated.
+  AC: schema tests for every CHECK (the dead-letter pair set together, the bounds of each setting, a queue cannot be its own dead-letter queue); no secret column.
+- [ ] **M10.3 Queues API**: `/api/v1/sqs/queues` (list, create, detail, update, delete, purge, stats), the console's send and receive endpoints, `KUMO_QUEUES*`, `/system/info` gains `queues`, `kumod doctor`; `openapi.yaml`, `01-api.md`, `00-architecture.md`.
+  AC: service and handler tests on the fake, including a refused delete of a queue another queue dead-letters into, the storage ceiling refusing a send, viewers refused every write and every message body, the module off answering `503`.
+- [ ] **M10.4 Access keys**: keys, grants by level, the user reload, the credentials file.
+  AC: the secret shown once and stored as a bcrypt hash only; on the embedded server, a send key cannot receive, a receive key cannot send, no key reaches the JetStream management API, and a deleted key is refused at its next connection while other clients stay connected; no secret in a log line.
+- [ ] **M10.5 Dead-letter queues**: the advisory stream, the mover, redrive.
+  AC: on the embedded server, a message received more than the maximum count lands in the dead-letter queue once, with its source and count in its headers; a mover stopped between its two steps leaves at least one copy and never none; redrive returns every message to its source.
+- [ ] **M10.6 Console**: `web/src/features/queues` -- nav section and Services entry, queues table with counts, create form with the dead-letter picker, detail with Monitoring, Send and receive, Connect, purge and redrive modals, access keys pages; the status mapping in `03-frontend.md`.
+  AC: component tests with MSW for each page and the error paths.
+- [ ] **M10.7 End to end**: a real node -- an instance in a VPC with the NATS Python client sends 1000 messages and receives them; receivers that never delete see them again after the visibility timeout; a message past the maximum receive count lands in the dead-letter queue and redrive returns it; a kumod restart keeps every message; a deleted key is refused; a send key cannot receive; an isolated VPC reaches its queue. Playwright on `KUMO_QUEUES=fake` for the console journey.
+  AC: all of the above on one node; no secret and no message body in `kumod`'s log; `KUMO_QUEUES` goes on by default once it passes.
+
 ## Post-v0.1 backlog (do not start without approval)
 
 Volumes & snapshots · security groups (nwfilter) · bridged/VLAN networks · SSH-key rotation · instance resize · multi-host · ~~S3 (RustFS)~~ (now M6) · ~~RDS-like (Postgres/MySQL)~~ (now M7, Postgres only) · Redis · NATS/ActiveMQ · OpenBao secrets · ~~Kubernetes clusters~~ (now M8) · metrics (Prometheus) · audit log · OIDC login.

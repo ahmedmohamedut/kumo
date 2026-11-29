@@ -18,16 +18,17 @@ Before writing code, read the relevant files in `docs/design/`:
 | `07-databases.md` | Touching `internal/service/dbinstance`, engine images, or the Databases pages |
 | `08-kubernetes.md` | Touching `internal/service/kubernetes`, the cluster PKI or seeds, the Kubernetes image, or the Kubernetes pages |
 | `09-spark.md` | Touching `internal/service/spark`, `internal/service/managedcluster`, the Spark image or seeds, or the Spark pages |
+| `10-queues.md` | Touching `internal/queue`, `internal/service/queue`, or the Queues pages |
 
 If code and design docs disagree, **stop and flag it**. Do not silently diverge. If a design change is justified, update the doc in the same PR.
 
 ## Project summary
 
 - Monorepo: Go backend in repo root (`cmd/`, `internal/`), React console in `web/`.
-- Backend: Go, Gin, `github.com/digitalocean/go-libvirt`, SQLite (`modernc.org/sqlite`, pure Go, no CGO), JWT, `github.com/aws/aws-sdk-go-v2/service/s3` (object storage only, inside `internal/objectstore/rustfs`).
+- Backend: Go, Gin, `github.com/digitalocean/go-libvirt`, SQLite (`modernc.org/sqlite`, pure Go, no CGO), JWT, `github.com/aws/aws-sdk-go-v2/service/s3` (object storage only, inside `internal/objectstore/rustfs`), `github.com/nats-io/nats-server/v2` and `github.com/nats-io/nats.go` (queues only, inside `internal/queue`; approved for M10).
 - Frontend: React + Redux Toolkit (RTK Query) + Vite + TypeScript + Cloudscape Design System.
 - Production artifact: a single binary `bin/kumod` with the built frontend embedded via `go:embed`.
-- Scope of the current phase: **Instances, Images, Key Pairs, Auth**, plus **object storage (S3 via RustFS, M6)**. Managed Postgres is **built** (M7, `docs/design/07-databases.md`), including the real-node end-to-end run. Kubernetes clusters are **built** (M8, `docs/design/08-kubernetes.md`), including the real-node end-to-end run (`make test-k8s-journey`). Spark clusters are **built** (M9, `docs/design/09-spark.md`), including the real-node end-to-end run (`make test-spark-journey`). Do not implement Redis, queues or secrets yet.
+- Scope of the current phase: **Instances, Images, Key Pairs, Auth**, plus **object storage (S3 via RustFS, M6)**. Managed Postgres is **built** (M7, `docs/design/07-databases.md`), including the real-node end-to-end run. Kubernetes clusters are **built** (M8, `docs/design/08-kubernetes.md`), including the real-node end-to-end run (`make test-k8s-journey`). Spark clusters are **built** (M9, `docs/design/09-spark.md`), including the real-node end-to-end run (`make test-spark-journey`). Queues are **designed and approved as M10** (`docs/design/10-queues.md`): build them one M10 task at a time, in order, starting with the M10.0 spike. Do not implement Redis or secrets yet.
 
 ## Commands
 
