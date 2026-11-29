@@ -342,7 +342,9 @@ jars inside. The project publishes one as a GitHub release tagged
 `spark-4.3-<date>` on the
 [releases page](https://github.com/ahmedmohamedut/kumo/releases); use
 [`spark-4.3-20261129.1`](https://github.com/ahmedmohamedut/kumo/releases/tag/spark-4.3-20261129.1)
-or newer, not `spark-4.3-20261129`, which cannot reach object storage. With the
+or newer. (An earlier `spark-4.3-20261129` could not reach object storage and
+was withdrawn; if you imported it, import this one and re-create the clusters
+made from it.) With the
 `TOKEN` from the [Databases](#databases-managed-postgres) import above:
 
 ```bash
