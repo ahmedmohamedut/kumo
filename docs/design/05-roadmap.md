@@ -319,8 +319,10 @@ Design: `09-spark.md`. **Approved 2026-11-20. Built: M9.0 to M9.8, the real-node
 
 ### Next: shipping M9
 
-- [ ] **Publish the fixed Spark image**: `spark-4.3-20261129`, published from `main` before M9.8 ran, lacks `analyticsaccelerator-s3` and cannot use object storage. Run `engine-images.yml` for `spark-4.3` with version `20261129.1` once M9.8 is merged; mark the broken release in its notes or delete it (owner's call).
-- [ ] **Release v0.5.0** with the Spark module on by default, once the fixed image release exists for its notes and `docs/install.md` to point at.
+- [x] **Publish the fixed Spark image**: `spark-4.3-20261129`, published from `main` before M9.8 ran, lacks `analyticsaccelerator-s3` and cannot use object storage. Run `engine-images.yml` for `spark-4.3` with version `20261129.1` once M9.8 is merged; mark the broken release in its notes or delete it (owner's call).
+  Done 2026-11-29: release [`spark-4.3-20261129.1`](https://github.com/ahmedmohamedut/kumo/releases/tag/spark-4.3-20261129.1), not marked latest: 2895 MiB, **1646 MiB gzipped**, Spark 4.3.0 on Ubuntu 26.04, built and verified on GitHub's runners (`verify.sh` loads `S3AFileSystem`). `docs/install.md`'s Spark section carries its import body. The broken `spark-4.3-20261129` is still published, pending the owner's call.
+- [x] **Release v0.5.0** with the Spark module on by default, once the fixed image release exists for its notes and `docs/install.md` to point at.
+  Done: tagged on the merge of this roadmap entry.
 
 ## Post-v0.1 backlog (do not start without approval)
 

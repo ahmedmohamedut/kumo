@@ -337,13 +337,35 @@ access key of its own on the buckets you choose, so jobs read and write
 logs the history server reads. The module is **on by default**; the design is
 in [`09-spark.md`](design/09-spark.md).
 
-It needs its own engine image, published as a GitHub release tagged
+It needs its own engine image, with Java, Spark 4.3.0, PySpark and the S3
+jars inside. The project publishes one as a GitHub release tagged
 `spark-4.3-<date>` on the
-[releases page](https://github.com/ahmedmohamedut/kumo/releases), whose notes
-carry the import body (engine `spark`, version `4.3`, `min_disk_gb` 8). Use a
-release from 2026-11-29 or later with a `.1` suffix or newer: the first one,
-`spark-4.3-20261129`, cannot reach object storage. To build the image yourself,
-see `packaging/images/spark-4.3/README.md`.
+[releases page](https://github.com/ahmedmohamedut/kumo/releases); use
+[`spark-4.3-20261129.1`](https://github.com/ahmedmohamedut/kumo/releases/tag/spark-4.3-20261129.1)
+or newer, not `spark-4.3-20261129`, which cannot reach object storage. With the
+`TOKEN` from the [Databases](#databases-managed-postgres) import above:
+
+```bash
+curl -sS -X POST http://127.0.0.1:8080/api/v1/images/import \
+  -H "authorization: Bearer $TOKEN" -H 'content-type: application/json' \
+  -d '{
+    "name": "spark-4.3-20261129.1",
+    "source_url": "https://github.com/ahmedmohamedut/kumo/releases/download/spark-4.3-20261129.1/kumo-spark-4.3-20261129.1.qcow2.gz",
+    "checksum": {"algorithm": "sha256", "value": "bd01c7f6e750b2b44240292e5637657c6af49f4a07db22b4070066112f54aa85"},
+    "os_family": "linux", "architecture": "x86_64", "default_user": "ubuntu",
+    "min_disk_gb": 8,
+    "kind": "engine", "engine": "spark", "engine_version": "4.3"
+  }' | jq .
+```
+
+The download is 1.7 GB and the image takes 2.9 GiB in the images pool. Once it
+is `available`, `kumod doctor` reports `ok spark (on (Spark 4.3))`. To build the
+image yourself instead, see `packaging/images/spark-4.3/README.md`.
+
+Each node is a VM: a master of `kumo.medium` and two workers of `kumo.large`
+(the defaults) take 20 GiB of memory. A worker offers executors its vCPUs and
+its memory less 1 GiB. A cluster is active, every worker registered, about a
+minute after the create.
 
 The guests reach RustFS at `KUMO_SPARK_S3_ENDPOINT`, by default
 `KUMO_S3_PUBLIC_URL`, which must be an address a VPC routes to (the host's LAN
