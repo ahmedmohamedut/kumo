@@ -95,12 +95,32 @@ write_files:
       spark = SparkSession.builder.appName("kumo-verify-pyspark").getOrCreate()
       total = spark.range(1, 101).groupBy().sum("id").collect()[0][0]
       print("KUMO-PYSPARK-SUM=%d" % total)
+      # s3a loads: the S3 filesystem and every class it needs are on the
+      # classpath. Its endpoint answers nothing, so a connection error is
+      # fine; a missing class is the image's fault (M9.8 found one).
+      jvm = spark._jvm
+      conf = spark.sparkContext._jsc.hadoopConfiguration()
+      conf.set("fs.s3a.endpoint", "http://127.0.0.1:9")
+      conf.set("fs.s3a.path.style.access", "true")
+      conf.set("fs.s3a.access.key", "verify")
+      conf.set("fs.s3a.secret.key", "verify")
+      try:
+          fs = jvm.org.apache.hadoop.fs.FileSystem.get(jvm.java.net.URI("s3a://kumo-verify/"), conf)
+          print("KUMO-S3A=" + fs.getClass().getSimpleName())
+          fs.close()
+      except Exception as e:
+          missing = "NoClassDefFoundError" in str(e) or "ClassNotFoundException" in str(e)
+          print("KUMO-S3A=" + ("missing-class" if missing else "loaded"))
       spark.stop()
       PY
       chown spark:spark /var/lib/spark/verify.py
-      sum=$(run /var/lib/spark/verify.py 2>/var/log/spark/verify-py.log | sed -n 's/^KUMO-PYSPARK-SUM=//p')
+      run /var/lib/spark/verify.py >/var/log/spark/verify-py.out 2>/var/log/spark/verify-py.log
+      sum=$(sed -n 's/^KUMO-PYSPARK-SUM=//p' /var/log/spark/verify-py.out)
       [ "$sum" = 5050 ] || fail "the PySpark job gave '${sum}'; see /var/log/spark/verify-py.log"
       say "KUMO-SPARK-PYSPARK=$sum"
+      s3a=$(sed -n 's/^KUMO-S3A=//p' /var/log/spark/verify-py.out)
+      case "$s3a" in S3AFileSystem | loaded) ;; *) fail "s3a does not load (${s3a:-no answer}); see /var/log/spark/verify-py.log" ;; esac
+      say "KUMO-SPARK-S3A=$s3a"
 
       # A client with the wrong secret is refused: nothing in the VPC can use
       # the cluster without the secret (S8).

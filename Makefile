@@ -93,6 +93,10 @@ test-spark-image: ## Boot the Spark engine image with kumod's seeds (needs KUMO_
 test-k8s-journey: ## Create, use, scale and delete a real cluster on libvirt (needs KUMO_TEST_K8S_IMAGE, about 15 min)
 	$(GO) test -tags libvirt ./internal/service/kubernetes/ -run TestClusterJourney -count=1 -v -timeout 60m
 
+.PHONY: test-spark-journey
+test-spark-journey: ## Create, use, scale and delete a real Spark cluster on libvirt and RustFS (needs KUMO_TEST_SPARK_IMAGE, KUMO_TEST_S3_*, about 20 min)
+	$(GO) test -tags libvirt ./internal/service/spark/ -run TestSparkJourney -count=1 -v -timeout 90m
+
 .PHONY: test-rustfs
 test-rustfs: ## Run the opt-in object storage tests against a real RustFS (or any S3 server)
 	$(GO) test -tags rustfs ./internal/objectstore/... -count=1 -timeout 5m
@@ -124,6 +128,18 @@ test-rustfs: ## Run the opt-in object storage tests against a real RustFS (or an
 #
 #   KUMO_TEST_K8S_IMAGE=/path/to/kumo-kubernetes-1.37-<date>.qcow2.gz \
 #   KUMO_TEST_DATA_DIR=/var/tmp make test-k8s-journey
+#
+# TestSparkJourney is the Spark end-to-end run (09-spark.md M9.8): point
+# KUMO_TEST_SPARK_IMAGE at the image packaging/images/spark-4.3 builds, and
+# KUMO_TEST_S3_* at a RustFS, as for test-rustfs. The guests reach RustFS at
+# the VPC's gateway on the endpoint's port, so it must listen on more than
+# loopback; KUMO_TEST_SPARK_S3_ENDPOINT overrides that address. Its VPC is
+# 10.179.0.0/24 unless KUMO_TEST_VPC_CIDR says otherwise. It creates a
+# kumo-it-spark-<random> bucket and removes it at the end.
+#
+#   KUMO_TEST_SPARK_IMAGE=/path/to/kumo-spark-4.3-<date>.qcow2.gz \
+#   KUMO_TEST_S3_ENDPOINT=http://127.0.0.1:9000 KUMO_TEST_S3_ACCESS_KEY=... \
+#   KUMO_TEST_S3_SECRET_KEY=... KUMO_TEST_DATA_DIR=/var/tmp make test-spark-journey
 
 .PHONY: lint
 lint: ## Run golangci-lint, oxlint, prettier --check and tsc
