@@ -327,15 +327,30 @@ address, ports 30000-32767); `LoadBalancer` services have no provider yet.
 Volumes are `local-path`: on the node's own disk, gone with the node, so a
 scale-down or a delete takes their data with it.
 
-## Spark clusters (preview)
+## Spark clusters
 
-Spark 4.3 standalone clusters, with an event-log history server and access to
-Kumo's object storage, are in this release as a **preview** and **off by
-default**: they have not yet been through their end-to-end run on a real node.
-To try them, set `KUMO_SPARK=on` in `/etc/kumo/kumod.env`, restart kumod, and
-build and import the image from `packaging/images/spark-4.3/` (engine `spark`,
-version `4.3`; no Spark image is published yet). The design is
-[`09-spark.md`](design/09-spark.md).
+**Spark → Clusters** creates a Spark 4.3 standalone cluster: one master VM,
+with the history server, and a node group of workers, resizable, with
+authentication and encryption on. With object storage on, a cluster gets an
+access key of its own on the buckets you choose, so jobs read and write
+`s3a://` with nothing to configure, and one of those buckets keeps the event
+logs the history server reads. The module is **on by default**; the design is
+in [`09-spark.md`](design/09-spark.md).
+
+It needs its own engine image, published as a GitHub release tagged
+`spark-4.3-<date>` on the
+[releases page](https://github.com/ahmedmohamedut/kumo/releases), whose notes
+carry the import body (engine `spark`, version `4.3`, `min_disk_gb` 8). Use a
+release from 2026-11-29 or later with a `.1` suffix or newer: the first one,
+`spark-4.3-20261129`, cannot reach object storage. To build the image yourself,
+see `packaging/images/spark-4.3/README.md`.
+
+The guests reach RustFS at `KUMO_SPARK_S3_ENDPOINT`, by default
+`KUMO_S3_PUBLIC_URL`, which must be an address a VPC routes to (the host's LAN
+address or the VPC's gateway, never `127.0.0.1`), and RustFS must listen
+there. Jobs are submitted from an instance in the cluster's VPC with the client
+configuration **Connect → Download client configuration** hands an admin, as
+the Connect tab's `spark-submit` example shows.
 
 ## Object storage (optional)
 

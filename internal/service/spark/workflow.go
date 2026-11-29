@@ -373,10 +373,17 @@ func (s *Service) DeleteHandler(ctx context.Context, t worker.Task) error {
 		return err
 	}
 	nodes := append([]managedcluster.Node{l.master}, l.workers...)
-	if err := managedcluster.Teardown(ctx, s.tear, nodes); err != nil {
+	// The endpoint record goes before the VMs. <cluster>.<vpc> is a single
+	// label in the VPC's domain, which dnsmasq can give a DHCP lease: when the
+	// master's static host is removed while the record still names its
+	// address, dnsmasq renames the master's lease after the record, and the
+	// lease, which outlives the VM, keeps answering for the name until it
+	// expires (found by M9.8). Removing the record first leaves the lease its
+	// own name. Both steps are idempotent, so a retried delete still finishes.
+	if err := managedcluster.RemoveEndpoint(ctx, s.hv, l.vpc.LibvirtNetwork, l.master.PrivateIP, l.endpoint); err != nil {
 		return err
 	}
-	if err := managedcluster.RemoveEndpoint(ctx, s.hv, l.vpc.LibvirtNetwork, l.master.PrivateIP, l.endpoint); err != nil {
+	if err := managedcluster.Teardown(ctx, s.tear, nodes); err != nil {
 		return err
 	}
 	// The key before the rows: its id is on the row, and a retry after a

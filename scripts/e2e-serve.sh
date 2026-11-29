@@ -36,6 +36,10 @@ mkdir -p "$DATA_DIR"
 # that would shadow a host route, so on such a machine the node comes up with
 # no default subnet and every launch is refused with a conflict. The suite must
 # not depend on what the developer's LAN happens to use.
+#
+# KUMO_SPARK and KUMO_OBJECTSTORE=fake turn on the Spark pages and the in-memory
+# object store, so the Spark journey can give a cluster a bucket
+# (web/e2e/spark.spec.ts). The fake store needs no server.
 exec env \
 	KUMO_LISTEN="127.0.0.1:${KUMO_E2E_PORT:-8099}" \
 	KUMO_DATA_DIR="$DATA_DIR" \
@@ -43,5 +47,7 @@ exec env \
 	KUMO_DEFAULT_VPC_CIDR="${KUMO_E2E_VPC_CIDR:-10.111.0.0/24}" \
 	KUMO_COOKIE_SECURE=false \
 	KUMO_IMAGE_ALLOW_PRIVATE_URLS=true \
+	KUMO_SPARK=on \
+	KUMO_OBJECTSTORE=fake \
 	KUMO_LOG_LEVEL="${KUMO_E2E_LOG_LEVEL:-warn}" \
 	"$BIN"

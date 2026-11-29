@@ -18,8 +18,9 @@ shares and how images are published.
 | Spark, with PySpark | 4.3.0 (`bin-hadoop3`, Hadoop 3.5.0), SHA-512 pinned | `archive.apache.org` |
 | `hadoop-aws` | 3.5.0, SHA-512 pinned | Maven Central |
 | AWS SDK v2 bundle | 2.35.4, SHA-512 pinned | Maven Central |
+| `analyticsaccelerator-s3` | 1.3.1, SHA-512 pinned (a compile dependency of `hadoop-aws` 3.5.0) | Maven Central |
 
-Spark is at `/opt/spark` (a link to `/opt/spark-4.3.0`) with the two S3 jars in
+Spark is at `/opt/spark` (a link to `/opt/spark-4.3.0`) with the three S3 jars in
 `jars/`, so `s3a://` needs no download at run time. SparkR and the YARN and
 Kubernetes extras are left out. Three systemd units are installed **disabled**
 -- `spark-master`, `spark-worker` and `spark-history` -- and a node's seed

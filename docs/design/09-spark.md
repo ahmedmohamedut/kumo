@@ -13,8 +13,9 @@ from inside the VPC only.
 
 ## 0. Status
 
-**Approved 2026-11-20; not started.** The owner's answers that shape it,
-including S12 and S13, are in §11. Build it one M9 task at a time, in order.
+**Approved 2026-11-20; built.** M9.0 to M9.8 are done, the real-node
+end-to-end run included (2026-11-29, `make test-spark-journey`). The owner's
+answers that shape it, including S12 and S13, are in §11.
 
 ### Scope of the first version
 
@@ -89,7 +90,7 @@ autoscaling, more than one node group, upgrades in place, YARN or HDFS.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `KUMO_SPARK` | `off` | the module, off by default while it is a preview (until the M9.8 real-node run passes); off makes every `/spark` route answer `503` |
+| `KUMO_SPARK` | `on` | the module; off makes every `/spark` route answer `503` |
 | `KUMO_SPARK_READY_TIMEOUT` | `10m` | how long a create waits for the master and every worker |
 | `KUMO_SPARK_PROBE_INTERVAL` | `30s` | the health pass's interval per cluster |
 | `KUMO_SPARK_DRAIN_TIMEOUT` | `10m` | how long a scale-down lets one worker decommission (§4) |
@@ -183,10 +184,17 @@ VM is off in seconds with the job's result unchanged.
 
 ### Delete (task `spark.delete`)
 
-Every VM and volume (the managed-cluster teardown, which tolerates what is
-already gone), the DNS record, the access key (user first, then policy, as
+The DNS record first, then every VM and volume (the managed-cluster
+teardown, which tolerates what is already gone), then the access key (user first, then policy, as
 `06-object-storage.md` §5), then `$KUMO_DATA_DIR/spark/<id>/`. **The buckets
 and the event logs in them are the user's and are kept.**
+
+The record goes before the VMs because `<cluster>.<vpc>` is a single label in
+the VPC's domain, which dnsmasq can also give a DHCP lease. Removing the
+master's static DHCP host while the record still names its address makes
+dnsmasq rename the master's lease after the record, and that lease, which
+outlives the VM, keeps answering for the name until it expires (found by
+M9.8). With the record gone first, the lease keeps its own name.
 
 ## 5. Secrets
 
