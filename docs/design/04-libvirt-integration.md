@@ -304,7 +304,7 @@ Implementation notes:
 
 - **Kumo is the sole allocator.** Libvirt's `<dhcp>` block contains **no dynamic `<range>` element**.
 - When an instance is launched, Kumo chooses:
-  1. The lowest free usable IPv4 address in the chosen subnet (excluding subnet network, broadcast, and VPC gateway addresses).
+  1. The next free usable IPv4 address in the chosen subnet (excluding subnet network, broadcast, and VPC gateway addresses) **after the one the subnet handed out last** (`subnets.last_allocated_ip`), wrapping round to the lowest; the lowest free address for a subnet's first launch. The cursor moves in the launch transaction.
   2. A locally administered unicast MAC address (`52:54:00:xx:xx:xx`).
 - Both are recorded in `network_interfaces` inside the launch transaction.
 - Before the domain boots, Kumo writes a static DHCP host entry to the libvirt network via `virNetworkUpdate` (`VIR_NETWORK_UPDATE_COMMAND_ADD_LAST`, section `VIR_NETWORK_SECTION_IP_DHCP_HOST`):
@@ -313,6 +313,7 @@ Implementation notes:
   ```
 - dnsmasq serves exactly what Kumo configured. This guarantees IP and MAC stability across instance stop/start cycles.
 - On instance termination, the static DHCP host entry is removed via `VIR_NETWORK_UPDATE_COMMAND_DELETE`, and the `network_interfaces` row is removed.
+- **A released address is not handed straight back out.** dnsmasq keeps the lease of a guest that is gone until the lease expires (an hour, by default), and libvirt has no call to release it. Meanwhile dnsmasq refuses to offer that address to any other MAC, whatever the static host entry says: a guest given it boots with no address, and its launch fails with "the guest took no address". The rotation above keeps a released address out of reach until every other address of the subnet has been handed out, which in a `/24` is 250 launches later. A `/28` has 11 usable addresses and can still come back round inside the hour under heavy churn; shortening the lease would close that, and has not been needed yet. Found on an installed node: a Spark cluster created minutes after a Kubernetes cluster was deleted was given the deleted cluster's addresses; the Kubernetes journey's last step (`make test-k8s-journey`) now re-creates a cluster right after a delete.
 
 ### 6.5 Network interfaces
 

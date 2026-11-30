@@ -208,11 +208,7 @@ func (s *Service) launchAllocate(ctx context.Context, tx *store.Tx, in LaunchInp
 		return err
 	}
 
-	allocated, err := tx.ListAllocatedIPsInSubnet(ctx, sqlc.ListAllocatedIPsInSubnetParams{SubnetID: allocSubnet.ID})
-	if err != nil {
-		return fmt.Errorf("list the allocated addresses of subnet %q: %w", allocSubnet.ID, err)
-	}
-	ip, err := allocateIP(allocSubnet.Cidr, gateway, allocated)
+	ip, err := allocateInTx(ctx, tx, allocSubnet, gateway)
 	if err != nil {
 		return err
 	}
@@ -351,9 +347,42 @@ func parseGateway(vpcRow sqlc.Vpc) (netip.Addr, error) {
 	return gateway, nil
 }
 
-// allocateIP chooses the lowest free address of a subnet, given the addresses
-// already handed out. It refuses a subnet whose every usable address is taken.
-func allocateIP(subnetCIDR string, gateway netip.Addr, allocated []string) (netip.Addr, error) {
+// allocateInTx hands out a subnet's next address inside the launch
+// transaction: it reads what the subnet already hands out and its cursor,
+// chooses, and moves the cursor to the address chosen. The interface row the
+// caller writes in the same transaction takes the address; a rollback takes
+// both back.
+func allocateInTx(ctx context.Context, tx *store.Tx, allocSubnet sqlc.Subnet, gateway netip.Addr) (netip.Addr, error) {
+	allocated, err := tx.ListAllocatedIPsInSubnet(ctx, sqlc.ListAllocatedIPsInSubnetParams{SubnetID: allocSubnet.ID})
+	if err != nil {
+		return netip.Addr{}, fmt.Errorf("list the allocated addresses of subnet %q: %w", allocSubnet.ID, err)
+	}
+	cursor, err := tx.GetSubnetIPCursor(ctx, sqlc.GetSubnetIPCursorParams{ID: allocSubnet.ID})
+	if err != nil {
+		return netip.Addr{}, fmt.Errorf("read the allocation cursor of subnet %q: %w", allocSubnet.ID, err)
+	}
+	ip, err := allocateIP(allocSubnet.Cidr, gateway, allocated, cursor.String)
+	if err != nil {
+		return netip.Addr{}, err
+	}
+	if err := tx.SetSubnetIPCursor(ctx, sqlc.SetSubnetIPCursorParams{
+		ID: allocSubnet.ID, LastAllocatedIp: sql.NullString{String: ip.String(), Valid: true},
+	}); err != nil {
+		return netip.Addr{}, fmt.Errorf("move the allocation cursor of subnet %q: %w", allocSubnet.ID, err)
+	}
+	return ip, nil
+}
+
+// allocateIP chooses the first free address of a subnet after last, the
+// address the subnet handed out last, wrapping round to the lowest; with no
+// last, or one outside the subnet, the lowest free address
+// (04-libvirt-integration.md section 6.4). Rotating keeps an address a guest
+// just released out of reach until every other one has been handed out:
+// dnsmasq keeps the released address's lease until it expires and refuses to
+// offer it to another MAC meanwhile, so handing it straight back out leaves
+// the new guest with no address. It refuses a subnet whose every usable
+// address is taken.
+func allocateIP(subnetCIDR string, gateway netip.Addr, allocated []string, last string) (netip.Addr, error) {
 	prefix, err := netip.ParsePrefix(subnetCIDR)
 	if err != nil {
 		return netip.Addr{}, fmt.Errorf("parse the subnet CIDR %q: %w", subnetCIDR, err)
@@ -365,20 +394,34 @@ func allocateIP(subnetCIDR string, gateway netip.Addr, allocated []string) (neti
 			taken[addr] = struct{}{}
 		}
 	}
+	cursor, err := netip.ParseAddr(last)
+	if err != nil || !prefix.Contains(cursor) {
+		cursor = netip.Addr{}
+	}
 
-	var free netip.Addr
+	// The first free address after the cursor, and the first free address
+	// overall for the wrap; one walk finds both.
+	var after, first netip.Addr
 	network.ForEachUsable(prefix, gateway, func(addr netip.Addr) bool {
 		if _, ok := taken[addr]; ok {
 			return true
 		}
-		free = addr
-		return false
+		if !first.IsValid() {
+			first = addr
+		}
+		if !cursor.IsValid() || addr.Compare(cursor) > 0 {
+			after = addr
+			return false
+		}
+		return true
 	})
-	if !free.IsValid() {
-		return netip.Addr{}, fmt.Errorf("%w: the subnet %s has no free address",
-			service.ErrQuota, prefix)
+	switch {
+	case after.IsValid():
+		return after, nil
+	case first.IsValid():
+		return first, nil
 	}
-	return free, nil
+	return netip.Addr{}, fmt.Errorf("%w: the subnet %s has no free address", service.ErrQuota, prefix)
 }
 
 // randomMAC mints a locally administered unicast MAC in QEMU's 52:54:00 space,

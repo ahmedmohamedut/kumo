@@ -231,13 +231,7 @@ func (s *Service) reserveManaged(
 		return ManagedReserved{}, err
 	}
 
-	allocated, err := tx.ListAllocatedIPsInSubnet(ctx,
-		sqlc.ListAllocatedIPsInSubnetParams{SubnetID: allocSubnet.ID})
-	if err != nil {
-		return ManagedReserved{}, fmt.Errorf(
-			"list the allocated addresses of subnet %q: %w", allocSubnet.ID, err)
-	}
-	ip, err := allocateIP(allocSubnet.Cidr, gateway, allocated)
+	ip, err := allocateInTx(ctx, tx, allocSubnet, gateway)
 	if err != nil {
 		return ManagedReserved{}, err
 	}

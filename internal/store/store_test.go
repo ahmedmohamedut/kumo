@@ -48,8 +48,8 @@ func TestOpenAppliesMigrationsOnAnEmptyDatabase(t *testing.T) {
 	if err != nil {
 		t.Fatalf("query goose_db_version: %v", err)
 	}
-	if count != 9 {
-		t.Errorf("applied migrations = %d, want 9", count)
+	if count != 10 {
+		t.Errorf("applied migrations = %d, want 10", count)
 	}
 }
 
@@ -76,8 +76,8 @@ func TestOpenIsIdempotent(t *testing.T) {
 		`SELECT COUNT(*) FROM goose_db_version WHERE is_applied = 1 AND version_id > 0`).Scan(&applied); err != nil {
 		t.Fatalf("query goose_db_version: %v", err)
 	}
-	if applied != 9 {
-		t.Errorf("applied migrations after re-opening = %d, want 9", applied)
+	if applied != 10 {
+		t.Errorf("applied migrations after re-opening = %d, want 10", applied)
 	}
 }
 
@@ -307,6 +307,7 @@ func TestMigrationsAreEmbedded(t *testing.T) {
 		"0007_db_instances.sql",
 		"0008_kubernetes.sql",
 		"0009_spark.sql",
+		"0010_subnet_ip_cursor.sql",
 	}
 	if !slices.Equal(names, want) {
 		t.Errorf("embedded migrations = %v, want %v", names, want)

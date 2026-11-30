@@ -225,14 +225,15 @@ type SparkNodeGroup struct {
 }
 
 type Subnet struct {
-	ID        string         `json:"id"`
-	VpcID     string         `json:"vpc_id"`
-	Name      string         `json:"name"`
-	Cidr      string         `json:"cidr"`
-	IsDefault int64          `json:"is_default"`
-	CreatedBy sql.NullString `json:"created_by"`
-	CreatedAt string         `json:"created_at"`
-	UpdatedAt string         `json:"updated_at"`
+	ID              string         `json:"id"`
+	VpcID           string         `json:"vpc_id"`
+	Name            string         `json:"name"`
+	Cidr            string         `json:"cidr"`
+	IsDefault       int64          `json:"is_default"`
+	CreatedBy       sql.NullString `json:"created_by"`
+	CreatedAt       string         `json:"created_at"`
+	UpdatedAt       string         `json:"updated_at"`
+	LastAllocatedIp sql.NullString `json:"last_allocated_ip"`
 }
 
 type Tag struct {

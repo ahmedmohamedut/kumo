@@ -52,3 +52,10 @@ SELECT * FROM subnets
 WHERE is_default = 1
   AND vpc_id = (SELECT id FROM vpcs WHERE is_default = 1)
 LIMIT 1;
+-- The allocation cursor (04-libvirt-integration.md section 6.4), read inside
+-- the launch transaction so two launches cannot start from the same cursor.
+-- name: GetSubnetIPCursor :one
+SELECT last_allocated_ip FROM subnets WHERE id = ?1;
+
+-- name: SetSubnetIPCursor :exec
+UPDATE subnets SET last_allocated_ip = ?2 WHERE id = ?1;
