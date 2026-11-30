@@ -89,7 +89,7 @@ reach the listener.
 
 ## 3. Data model
 
-Migration `0010_queues.sql`:
+Migration `0011_queues.sql`:
 
 - `queues`: `id` (`que-` + 17 hex, Q4), `name` (unique, 1-80 of
   `[A-Za-z0-9_-]`), `visibility_timeout_s` (0-43200, default 30),
@@ -227,7 +227,7 @@ One task per PR, in order, each with acceptance criteria in `05-roadmap.md` once
 - **M10.1 Broker**: `internal/queue` (the `Broker` interface, the embedded
   implementation, the fake), start and stop with kumod, the startup rebuild
   from SQLite.
-- **M10.2 Data model**: `0010_queues.sql`, the `que-` and `qak-` ids.
+- **M10.2 Data model**: `0011_queues.sql`, the `que-` and `qak-` ids.
 - **M10.3 Queues API**: create, list, detail, update, delete, purge, stats;
   `/system/info`, `kumod doctor`, `openapi.yaml`, `01-api.md`.
 - **M10.4 Access keys**: keys, grants, the user reload, the credentials file.
