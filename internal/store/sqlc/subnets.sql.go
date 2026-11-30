@@ -14,7 +14,7 @@ const createSubnet = `-- name: CreateSubnet :one
 
 INSERT INTO subnets (id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at)
 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)
-RETURNING id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at
+RETURNING id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at, last_allocated_ip
 `
 
 type CreateSubnetParams struct {
@@ -51,6 +51,7 @@ func (q *Queries) CreateSubnet(ctx context.Context, arg CreateSubnetParams) (Sub
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LastAllocatedIp,
 	)
 	return i, err
 }
@@ -72,7 +73,7 @@ func (q *Queries) DeleteSubnet(ctx context.Context, arg DeleteSubnetParams) (int
 }
 
 const getSubnet = `-- name: GetSubnet :one
-SELECT id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at FROM subnets WHERE id = ?1
+SELECT id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at, last_allocated_ip FROM subnets WHERE id = ?1
 `
 
 type GetSubnetParams struct {
@@ -91,12 +92,13 @@ func (q *Queries) GetSubnet(ctx context.Context, arg GetSubnetParams) (Subnet, e
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LastAllocatedIp,
 	)
 	return i, err
 }
 
 const getSubnetDetail = `-- name: GetSubnetDetail :one
-SELECT s.id, s.vpc_id, s.name, s.cidr, s.is_default, s.created_by, s.created_at, s.updated_at,
+SELECT s.id, s.vpc_id, s.name, s.cidr, s.is_default, s.created_by, s.created_at, s.updated_at, s.last_allocated_ip,
   (SELECT COUNT(*) FROM network_interfaces WHERE subnet_id = s.id) AS allocated_ips
 FROM subnets s
 WHERE s.id = ?1
@@ -107,15 +109,16 @@ type GetSubnetDetailParams struct {
 }
 
 type GetSubnetDetailRow struct {
-	ID           string         `json:"id"`
-	VpcID        string         `json:"vpc_id"`
-	Name         string         `json:"name"`
-	Cidr         string         `json:"cidr"`
-	IsDefault    int64          `json:"is_default"`
-	CreatedBy    sql.NullString `json:"created_by"`
-	CreatedAt    string         `json:"created_at"`
-	UpdatedAt    string         `json:"updated_at"`
-	AllocatedIps int64          `json:"allocated_ips"`
+	ID              string         `json:"id"`
+	VpcID           string         `json:"vpc_id"`
+	Name            string         `json:"name"`
+	Cidr            string         `json:"cidr"`
+	IsDefault       int64          `json:"is_default"`
+	CreatedBy       sql.NullString `json:"created_by"`
+	CreatedAt       string         `json:"created_at"`
+	UpdatedAt       string         `json:"updated_at"`
+	LastAllocatedIp sql.NullString `json:"last_allocated_ip"`
+	AllocatedIps    int64          `json:"allocated_ips"`
 }
 
 // Detail adds the number of allocated addresses. The available count is
@@ -132,13 +135,14 @@ func (q *Queries) GetSubnetDetail(ctx context.Context, arg GetSubnetDetailParams
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LastAllocatedIp,
 		&i.AllocatedIps,
 	)
 	return i, err
 }
 
 const listSubnetsAsc = `-- name: ListSubnetsAsc :many
-SELECT id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at FROM subnets
+SELECT id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at, last_allocated_ip FROM subnets
 WHERE instr(lower(name), lower(?1)) > 0
   AND (CAST(?2 AS TEXT) = '' OR vpc_id = CAST(?2 AS TEXT))
   AND (CAST(?3 AS TEXT) = ''
@@ -180,6 +184,7 @@ func (q *Queries) ListSubnetsAsc(ctx context.Context, arg ListSubnetsAscParams) 
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.LastAllocatedIp,
 		); err != nil {
 			return nil, err
 		}
@@ -195,7 +200,7 @@ func (q *Queries) ListSubnetsAsc(ctx context.Context, arg ListSubnetsAscParams) 
 }
 
 const listSubnetsDesc = `-- name: ListSubnetsDesc :many
-SELECT id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at FROM subnets
+SELECT id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at, last_allocated_ip FROM subnets
 WHERE instr(lower(name), lower(?1)) > 0
   AND (CAST(?2 AS TEXT) = '' OR vpc_id = CAST(?2 AS TEXT))
   AND (CAST(?3 AS TEXT) = ''
@@ -241,6 +246,7 @@ func (q *Queries) ListSubnetsDesc(ctx context.Context, arg ListSubnetsDescParams
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.LastAllocatedIp,
 		); err != nil {
 			return nil, err
 		}
@@ -256,7 +262,7 @@ func (q *Queries) ListSubnetsDesc(ctx context.Context, arg ListSubnetsDescParams
 }
 
 const listSubnetsForVPC = `-- name: ListSubnetsForVPC :many
-SELECT id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at FROM subnets WHERE vpc_id = ?1
+SELECT id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at, last_allocated_ip FROM subnets WHERE vpc_id = ?1
 `
 
 type ListSubnetsForVPCParams struct {
@@ -282,6 +288,7 @@ func (q *Queries) ListSubnetsForVPC(ctx context.Context, arg ListSubnetsForVPCPa
 			&i.CreatedBy,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.LastAllocatedIp,
 		); err != nil {
 			return nil, err
 		}
@@ -297,7 +304,7 @@ func (q *Queries) ListSubnetsForVPC(ctx context.Context, arg ListSubnetsForVPCPa
 }
 
 const touchSubnet = `-- name: TouchSubnet :one
-UPDATE subnets SET updated_at = ?2 WHERE id = ?1 RETURNING id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at
+UPDATE subnets SET updated_at = ?2 WHERE id = ?1 RETURNING id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at, last_allocated_ip
 `
 
 type TouchSubnetParams struct {
@@ -318,6 +325,7 @@ func (q *Queries) TouchSubnet(ctx context.Context, arg TouchSubnetParams) (Subne
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LastAllocatedIp,
 	)
 	return i, err
 }

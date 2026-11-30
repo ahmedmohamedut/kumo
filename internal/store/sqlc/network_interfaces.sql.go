@@ -7,6 +7,7 @@ package sqlc
 
 import (
 	"context"
+	"database/sql"
 	"strings"
 )
 
@@ -152,7 +153,7 @@ func (q *Queries) CreateNetworkInterface(ctx context.Context, arg CreateNetworkI
 }
 
 const getDefaultSubnet = `-- name: GetDefaultSubnet :one
-SELECT id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at FROM subnets
+SELECT id, vpc_id, name, cidr, is_default, created_by, created_at, updated_at, last_allocated_ip FROM subnets
 WHERE is_default = 1
   AND vpc_id = (SELECT id FROM vpcs WHERE is_default = 1)
 LIMIT 1
@@ -172,8 +173,26 @@ func (q *Queries) GetDefaultSubnet(ctx context.Context) (Subnet, error) {
 		&i.CreatedBy,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.LastAllocatedIp,
 	)
 	return i, err
+}
+
+const getSubnetIPCursor = `-- name: GetSubnetIPCursor :one
+SELECT last_allocated_ip FROM subnets WHERE id = ?1
+`
+
+type GetSubnetIPCursorParams struct {
+	ID string `json:"id"`
+}
+
+// The allocation cursor (04-libvirt-integration.md section 6.4), read inside
+// the launch transaction so two launches cannot start from the same cursor.
+func (q *Queries) GetSubnetIPCursor(ctx context.Context, arg GetSubnetIPCursorParams) (sql.NullString, error) {
+	row := q.db.QueryRowContext(ctx, getSubnetIPCursor, arg.ID)
+	var last_allocated_ip sql.NullString
+	err := row.Scan(&last_allocated_ip)
+	return last_allocated_ip, err
 }
 
 const listAllocatedIPsInSubnet = `-- name: ListAllocatedIPsInSubnet :many
@@ -291,4 +310,18 @@ func (q *Queries) ListInterfacesByInstances(ctx context.Context, arg ListInterfa
 		return nil, err
 	}
 	return items, nil
+}
+
+const setSubnetIPCursor = `-- name: SetSubnetIPCursor :exec
+UPDATE subnets SET last_allocated_ip = ?2 WHERE id = ?1
+`
+
+type SetSubnetIPCursorParams struct {
+	ID              string         `json:"id"`
+	LastAllocatedIp sql.NullString `json:"last_allocated_ip"`
+}
+
+func (q *Queries) SetSubnetIPCursor(ctx context.Context, arg SetSubnetIPCursorParams) error {
+	_, err := q.db.ExecContext(ctx, setSubnetIPCursor, arg.ID, arg.LastAllocatedIp)
+	return err
 }

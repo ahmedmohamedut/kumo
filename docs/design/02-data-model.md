@@ -95,6 +95,7 @@ CREATE TABLE subnets (
   created_by  TEXT REFERENCES users(id) ON DELETE SET NULL,
   created_at  TEXT NOT NULL,
   updated_at  TEXT NOT NULL,
+  last_allocated_ip TEXT,                        -- 0010: the allocation cursor, NULL before the first launch
   UNIQUE (vpc_id, name)
 );
 CREATE INDEX idx_subnets_vpc ON subnets(vpc_id);
@@ -375,6 +376,15 @@ CREATE INDEX idx_spark_nodes_cluster ON spark_nodes(cluster_id);
 - **An event-log bucket needs object storage**, by CHECK: drivers write the logs and never run on the master, so there is no local fallback (S10). The bucket is one of `spark_cluster_buckets`, the buckets the key is granted read-write.
 - **The master belongs to no node group and a worker always to one**, as for Kubernetes. Node groups reuse the `ng-` prefix, in their own table.
 - The tables are `spark_*` although the ids are `spk-`: sqlc names its Go types after the tables.
+
+## Subnet allocation cursor (0010_subnet_ip_cursor.sql)
+
+```sql
+ALTER TABLE subnets ADD COLUMN last_allocated_ip TEXT;
+```
+
+- **The address the subnet handed out last.** A launch takes the next free address after it, wrapping round, and moves it, in the launch transaction (`04-libvirt-integration.md` section 6.4). NULL until the first launch in the subnet, which then takes the lowest usable address.
+- **Why a cursor:** dnsmasq keeps a released address's lease until it expires and will not offer that address to another MAC meanwhile, so handing the lowest free address straight back out left a new guest with no address at all.
 
 ## Notes
 

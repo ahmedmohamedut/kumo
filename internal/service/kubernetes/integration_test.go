@@ -246,6 +246,32 @@ func TestClusterJourney(t *testing.T) {
 			t.Errorf("%s still resolves to %v after the delete", endpointHost, addr)
 		}
 	})
+
+	// dnsmasq keeps a deleted guest's DHCP lease until it expires and will not
+	// offer that address to another MAC meanwhile. A cluster created right
+	// after a delete must not be handed the addresses the deleted one held, or
+	// its control plane never gets an address (04-libvirt-integration.md
+	// section 6.4, found on an installed node).
+	t.Run("a cluster created right after the delete comes up", func(t *testing.T) {
+		again, err := h.clusters.Create(t.Context(), kubernetes.CreateInput{
+			Name: "it-again", ControlPlaneType: "kumo.medium", NodeType: "kumo.medium", NodeCount: 1,
+		})
+		if err != nil {
+			t.Fatalf("Create(): %v", err)
+		}
+		t.Cleanup(func() { h.deleteCluster(t, again.ID) })
+		up := h.awaitCluster(t, again.ID, 15*time.Minute, func(c kubernetes.Cluster) bool {
+			return c.State == kubernetes.StateActive && len(c.Nodes) == 2 && allReady(c)
+		})
+		for _, n := range up.Nodes {
+			for _, old := range ready.Nodes {
+				if n.PrivateIP == old.PrivateIP {
+					t.Errorf("%s was handed %s, which %s held until the delete", n.Name, n.PrivateIP, old.Name)
+				}
+			}
+		}
+		h.deleteCluster(t, again.ID)
+	})
 }
 
 // clusterNode is the control plane of the journey: the real services over a
