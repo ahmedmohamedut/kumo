@@ -33,7 +33,7 @@ on:
         required: false
         default: all
         type: choice
-        options: [all, postgres-18, kubernetes-1.37, spark-4.3]
+        options: [all, postgres-18, kubernetes-1.37, spark-4.3, spark-4.2]
       version:
         description: "Version string for the image name (default: today's UTC date, YYYYMMDD)"
         required: false
@@ -80,8 +80,8 @@ jobs:
           EVENT: ${{ github.event_name }}
         run: |
           case "${INPUT_RECIPE:-all}" in
-            all) recipes='["postgres-18","kubernetes-1.37","spark-4.3"]' ;;
-            postgres-18 | kubernetes-1.37 | spark-4.3) recipes="[\"$INPUT_RECIPE\"]" ;;
+            all) recipes='["postgres-18","kubernetes-1.37","spark-4.3","spark-4.2"]' ;;
+            postgres-18 | kubernetes-1.37 | spark-4.3 | spark-4.2) recipes="[\"$INPUT_RECIPE\"]" ;;
             *) echo "::error::unknown recipe '$INPUT_RECIPE'"; exit 1 ;;
           esac
           v=${INPUT_VERSION:-$(date -u +%Y%m%d)}

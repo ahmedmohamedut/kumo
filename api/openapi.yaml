@@ -1915,8 +1915,9 @@ paths:
         The client `spark-defaults.conf` an admin submits jobs with from an
         instance in the cluster's VPC: the master URL, the cluster's secret,
         encryption, and with object storage the guests' S3 endpoint, the
-        cluster's access key and the event-log location (09-spark.md section
-        5). A POST, admin-only, and `Cache-Control: no-store`, because it
+        cluster's access key and the event-log location, and for a Spark minor
+        whose image carries Delta Lake (4.2) the Delta extension and catalog
+        (09-spark.md section 5, S14). A POST, admin-only, and `Cache-Control: no-store`, because it
         carries the cluster's secrets. `409` until the cluster is active (or
         degraded).
 

@@ -268,7 +268,7 @@ func (s *Service) ClientConfig(ctx context.Context, clusterID string) (sparkclou
 		return "", err
 	}
 	conf, err := sparkcloudinit.ClientConfig(sparkcloudinit.ClientRequest{
-		ClusterID: row.ID, Endpoint: endpointName(row.Name, vpc.Name), Secret: secret,
+		ClusterID: row.ID, SparkVersion: row.SparkVersion, Endpoint: endpointName(row.Name, vpc.Name), Secret: secret,
 		S3: s.s3(row, s3Secret), EventLogBucket: row.EventLogBucket.String,
 	})
 	if err != nil {

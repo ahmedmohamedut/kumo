@@ -30,7 +30,7 @@ Kumo is an open-source, AWS-style private cloud for teams that find OpenStack to
 | Messaging / Streaming | SQS / SNS / Kinesis | ActiveMQ, NATS | 📝 planned |
 | Secrets | Secrets Manager | OpenBao | 📝 planned |
 | Kubernetes clusters | EKS | kubeadm 1.37, CRI-O, Cilium, on a golden image | ✅ v0.4 |
-| Spark clusters | EMR | Spark 4.3 standalone, on a golden image, with object storage | ✅ v0.5 |
+| Spark clusters | EMR | Spark 4.3 standalone, on a golden image, with object storage; Spark 4.2 with Delta Lake | ✅ v0.5 |
 
 Object storage is optional: Kumo manages a RustFS server you run, and stays a single binary with no outside services until you turn it on. The bytes of uploads and downloads go between the browser and RustFS directly; Kumo hands out short-lived signed links. See [object storage in the install guide](docs/install.md#object-storage-optional).
 

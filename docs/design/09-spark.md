@@ -46,7 +46,7 @@ autoscaling, more than one node group, upgrades in place, YARN or HDFS.
 | # | Decision | Why |
 |---|---|---|
 | S1 | **Spark standalone on VMs** (approved, option A) | What someone asking for a Spark cluster expects, with one service to run. Spark on a Kumo Kubernetes cluster stays possible later (§9) |
-| S2 | **Spark 4.3** (approved) | Released 2026-10, supported to 2028-04. One minor per image (§7); 4.5 is the next long-term line and would be a new image beside it |
+| S2 | **Spark 4.3**, and **4.2** beside it for Delta Lake (approved; 4.2 added 2026-12-03) | 4.3: released 2026-10, supported to 2028-04, the default for a create. One minor per image (§7), and a create picks its minor; 4.5 is the next long-term line and would be a new image beside them. 4.2 is there because Delta Lake has no release for 4.3 yet (S14) |
 | S3 | **No in-guest agent, no SSH** | As R3 and K3. kumod observes the cluster through the master's own status endpoint (§6) and drives scale-down through the VM's ACPI shutdown (§4) |
 | S4 | **Nodes are hidden rows in `instances`, owned by `spk`** | As R7 and K8, through the managed-VM seam. Capacity, addressing, rollback and reconciliation stay single-sourced |
 | S5 | **The shared cluster machinery is extracted first** (approved) | M8 wrote the generic half of "run N VMs as one cluster" inside `internal/service/kubernetes`. M9.0 moves it to `internal/service/managedcluster`, unchanged in behavior, and both modules use it (§10) |
@@ -58,6 +58,7 @@ autoscaling, more than one node group, upgrades in place, YARN or HDFS.
 | S11 | **IDs `spk-` and `ng-`; API under `/api/v1/spark`** (approved) | `spk-` + 17 hex for clusters; node groups reuse `ng-`, in their own table |
 | S12 | **Kumo keeps the cluster's access key secret, and admins get it in the client configuration** (approved; revised 2026-11-21, option A) | A job's S3 settings travel from its driver to its executors, and the driver runs where `spark-submit` runs, so the settings must be on the submitting instance, not in the workers' seeds. Connect hands an admin a client `spark-defaults.conf` carrying them (§5), so Kumo keeps the secret, 0600, beside the Spark secret, as K4 keeps a cluster CA. Of the nodes, only the master's history server holds it |
 | S13 | **Decommission by ACPI shutdown, not by the master's UI** (approved) | The master's decommission endpoint has no authentication; opening it would let any VPC host drain workers. Instead the worker's systemd unit stops Spark with `SIGPWR`, which Spark treats as "decommission", so kumod's ordinary graceful shutdown drains the worker (§4) |
+| S14 | **Delta Lake in the 4.2 image, on by default** (approved 2026-12-03) | Delta builds against one Spark minor and calls its internals: Delta 4.4.1, the newest, is built for 4.2 (`delta-spark_4.2_2.13`), and on 4.3 every read and write fails with `NoSuchMethodError` (tried). So the 4.2 image carries `delta-spark` and `delta-storage` 4.4.1 in `/opt/spark/jars`, and the client configuration of a 4.2 cluster turns Delta on (§5). Which minor carries which release is a table in `internal/service/sparkcloudinit` (`DeltaRelease`), kept in step with the recipes; a minor with no entry gets no Delta setting, because the catalog setting without the jars breaks every session. 4.3 gains Delta when a Delta release for it exists |
 
 ## 1. Shape
 
@@ -216,7 +217,12 @@ no-store` like a kubeconfig, carrying:
   `spark.storage.decommission.*`);
 - with object storage, `spark.hadoop.fs.s3a.*`: the guests' S3 endpoint, path-style
   access, the cluster's access key and secret;
-- with an event-log bucket, `spark.eventLog.enabled` and `spark.eventLog.dir`.
+- with an event-log bucket, `spark.eventLog.enabled` and `spark.eventLog.dir`;
+- for a Spark minor whose image carries Delta Lake (S14),
+  `spark.sql.extensions` (`io.delta.sql.DeltaSparkSessionExtension`) and
+  `spark.sql.catalog.spark_catalog` (`DeltaCatalog`), and a header line
+  naming the two Delta jars a driver outside the cluster needs in its own
+  Spark's `jars/`: the nodes have them, a VPC instance's Spark does not.
 
 The user runs `spark-submit --properties-file kumo-<cluster>.conf --conf
 spark.driver.host=$(hostname -I | cut -d' ' -f1) …`, as the file's header and
@@ -268,6 +274,18 @@ and published gzipped by `engine-images.yml` as `spark-4.3-<date>`:
   history server lists them.
 
 Expected about 1.2 GB gzipped, under GitHub's 2 GiB asset limit.
+
+`packaging/images/spark-4.2/` is the same recipe for Spark 4.2.1 (Hadoop
+3.5.0, so the same S3 jars), published as `spark-4.2-<date>`, plus Delta
+Lake 4.4.1 (S14): `delta-spark_4.2_2.13` and `delta-storage`, SHA-512 pinned.
+Only those two of Delta's dependencies: the others are the Delta Kernel and
+Unity Catalog clients, for catalog-managed tables Kumo has no catalog for,
+and they would put older Hadoop, Parquet and Jackson jars beside Spark's.
+With the two, writes, `MERGE`, `UPDATE`, `DELETE` with deletion vectors,
+`OPTIMIZE ... ZORDER BY`, `VACUUM`, the change data feed, schema evolution,
+`RESTORE`, time travel and the `DeltaTable` API work (tried on PySpark
+4.2.1). Its `verify.sh` also writes, appends to, merges into, updates and
+time-travels a Delta table on the executors.
 
 ## 8. API (`/api/v1/spark`)
 
@@ -336,6 +354,12 @@ Answered 2026-11-20:
 
 | S12 | May Kumo keep each cluster's access key secret, 0600, beside the Spark secret? | **Yes**; and (2026-11-21) admins get it in the client configuration, option A of the M9.2 review |
 | S13 | Decommission through the VM's ACPI shutdown (`SIGPWR`) rather than the master's unauthenticated endpoint? | **Yes**; M9.2 verifies `SIGPWR` decommissions on the 4.3 image before M9.6 relies on it |
+
+Answered 2026-12-03:
+
+| # | Question | Answer |
+|---|---|---|
+| S2, S14 | Delta Lake has no release for Spark 4.3. Wait, or add an image for the Spark minor Delta supports? | **A Spark 4.2.1 image with Delta 4.4.1**, beside 4.3, Delta **on by default** in its clusters' client configuration |
 
 ## 12. Milestone (M9)
 

@@ -701,6 +701,41 @@ func TestClientConfig(t *testing.T) {
 	}
 }
 
+// A cluster of a Spark minor whose image carries Delta Lake gets it in its
+// client configuration; the default (newest) minor here has none.
+func TestClientConfigDelta(t *testing.T) {
+	t.Parallel()
+	h := ready(t)
+	h.sparkImage(t, "4.2")
+	in := input("lake")
+	in.SparkVersion = "4.2"
+	lake := h.create(t, in)
+	if err := h.run(t, lake.ID, h.svc.CreateHandler); err != nil {
+		t.Fatal(err)
+	}
+	conf, err := h.svc.ClientConfig(t.Context(), lake.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"io.delta.sql.DeltaSparkSessionExtension", "delta-spark_4.2_2.13-4.4.1.jar"} {
+		if !strings.Contains(conf.Value(), want) {
+			t.Errorf("the 4.2 client configuration lacks %q", want)
+		}
+	}
+
+	etl := h.active(t, "etl")
+	if etl.SparkVersion != "4.3" {
+		t.Fatalf("the default cluster is Spark %s, want the newest, 4.3", etl.SparkVersion)
+	}
+	conf, err = h.svc.ClientConfig(t.Context(), etl.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(conf.Value(), "spark.sql.extensions") {
+		t.Error("the 4.3 client configuration turns Delta on")
+	}
+}
+
 func TestListAndRefusals(t *testing.T) {
 	t.Parallel()
 	h := ready(t)

@@ -71,6 +71,8 @@ var (
 	labelPattern  = regexp.MustCompile(`^[a-z]([a-z0-9-]*[a-z0-9])?$`)
 	idPattern     = regexp.MustCompile(`^spk-[0-9a-f]{17}$`)
 	secretPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
+	// A Spark minor, as clusters and engine images carry it ("4.2").
+	sparkVersionPattern = regexp.MustCompile(`^\d{1,2}\.\d{1,3}$`)
 	// An access key as Kumo issues them, and secrets as RustFS accepts them:
 	// no character a properties file or a shell would read specially.
 	accessKeyPattern = regexp.MustCompile(`^[A-Za-z0-9]{16,64}$`)
@@ -168,6 +170,9 @@ type WorkerRequest struct {
 // ClientRequest is what the client configuration is rendered from.
 type ClientRequest struct {
 	ClusterID string
+	// SparkVersion is the cluster's Spark minor ("4.2"), which says whether
+	// its image carries Delta Lake (DeltaRelease).
+	SparkVersion string
 	// Endpoint is the master's DNS name in the VPC, <cluster>.<vpc>.
 	Endpoint string
 	Secret   Secret
@@ -184,6 +189,27 @@ type ClientRequest struct {
 // into a missing directory.
 func EventLogDir(bucket, clusterID string) string {
 	return "s3a://" + bucket + "/spark-events/" + clusterID
+}
+
+// deltaReleases is the Delta Lake release each Spark minor's engine image
+// carries in /opt/spark/jars (packaging/images/spark-<minor>,
+// docs/design/09-spark.md S14). A minor missing here has no Delta: no Delta
+// release is built for it (Spark 4.3 had none when its image was made).
+var deltaReleases = map[string]string{
+	"4.2": "4.4.1",
+}
+
+// DeltaRelease reports the Delta Lake release the image of a Spark minor
+// carries, if it carries one.
+func DeltaRelease(sparkVersion string) (string, bool) {
+	release, ok := deltaReleases[sparkVersion]
+	return release, ok
+}
+
+// deltaJars are the jars a driver outside the cluster needs on its classpath
+// for Delta: the nodes have them, a VPC instance's Spark does not.
+func deltaJars(sparkVersion, release string) string {
+	return "delta-spark_" + sparkVersion + "_2.13-" + release + ".jar and delta-storage-" + release + ".jar"
 }
 
 // MasterURL is what spark-submit and the workers connect to.
@@ -246,6 +272,9 @@ func ValidateWorker(req WorkerRequest) error {
 func ValidateClient(req ClientRequest) error {
 	if !idPattern.MatchString(req.ClusterID) {
 		return invalid("cluster id %q", req.ClusterID)
+	}
+	if !sparkVersionPattern.MatchString(req.SparkVersion) {
+		return invalid("spark version %q", req.SparkVersion)
 	}
 	if err := validateDNSName("endpoint", req.Endpoint); err != nil {
 		return err
@@ -393,6 +422,17 @@ func s3Settings(s S3) []property {
 	}
 }
 
+// deltaSettings turn Delta Lake on in a session: its SQL extension (MERGE,
+// UPDATE, DELETE, OPTIMIZE, VACUUM, time travel) and its catalog, which makes
+// CREATE TABLE ... USING delta a Delta table. Both are a driver's settings,
+// read when its session starts.
+func deltaSettings() []property {
+	return []property{
+		{"spark.sql.extensions", "io.delta.sql.DeltaSparkSessionExtension"},
+		{"spark.sql.catalog.spark_catalog", "org.apache.spark.sql.delta.catalog.DeltaCatalog"},
+	}
+}
+
 // daemonHardening closes what a standalone daemon would otherwise open to
 // any VPC host (§5): the REST submission server, the kill links of the
 // unauthenticated web UIs, and the master's decommission endpoint, which a
@@ -424,6 +464,14 @@ func ClientConfig(req ClientRequest) (Secret, error) {
 			property{"spark.eventLog.dir", EventLogDir(req.EventLogBucket, req.ClusterID)},
 		)
 	}
+	delta := ""
+	if release, ok := DeltaRelease(req.SparkVersion); ok {
+		props = append(props, deltaSettings()...)
+		delta = "# Delta Lake " + release + " is on: format(\"delta\") and CREATE TABLE ... USING\n" +
+			"# delta work with nothing more to set. The nodes carry its jars; a driver\n" +
+			"# outside the cluster needs " + deltaJars(req.SparkVersion, release) + "\n" +
+			"# (Maven Central, io.delta) in its Spark's jars directory.\n"
+	}
 	header := "# Kumo Spark cluster " + req.ClusterID + ": the client configuration\n" +
 		"# (docs/design/09-spark.md section 5). Use it from an instance in the\n" +
 		"# cluster's VPC:\n" +
@@ -433,7 +481,7 @@ func ClientConfig(req ClientRequest) (Secret, error) {
 		"# them use this instance's address rather than a hostname they may not\n" +
 		"# resolve.\n" +
 		"# It carries the cluster's secret" + map[bool]string{true: " and its S3 key", false: ""}[req.S3 != nil] +
-		": keep it like a password.\n"
+		": keep it like a password.\n" + delta
 	return Secret(header + properties(props)), nil
 }
 
