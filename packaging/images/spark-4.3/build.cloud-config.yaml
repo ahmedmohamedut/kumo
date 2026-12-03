@@ -8,9 +8,9 @@
 #
 # The image is the same for a master and a worker; the seed decides which. It
 # carries everything a node needs and nothing that makes it one cluster's:
-# Ubuntu 26.04, OpenJDK 21, Spark 4.3.0 with PySpark, the S3 connector, and
-# systemd units for master, worker and history server, all disabled. No
-# secret, no configuration, no cluster.
+# Ubuntu 26.04, OpenJDK 21, Spark 4.3.0 with PySpark (and pyarrow and pandas
+# for its Arrow path), the S3 connector, and systemd units for master, worker
+# and history server, all disabled. No secret, no configuration, no cluster.
 
 ssh_pwauth: false
 disable_root: true
@@ -62,7 +62,11 @@ write_files:
       # Maven Central's.
       SPARK_VERSION=4.3.0
       SPARK_DIST=spark-4.3.0-bin-hadoop3
-      SPARK_URL=https://archive.apache.org/dist/spark/spark-4.3.0/spark-4.3.0-bin-hadoop3.tgz
+      # Apache's CDN first, its archive second: the CDN keeps only current
+      # releases, and the archive keeps every release but can serve at tens of
+      # KB/s, which once left a build stuck on this download until its timeout.
+      # The SHA-512 is the same file's, whichever mirror served it.
+      SPARK_URLS="https://dlcdn.apache.org/spark/spark-4.3.0/spark-4.3.0-bin-hadoop3.tgz https://archive.apache.org/dist/spark/spark-4.3.0/spark-4.3.0-bin-hadoop3.tgz"
       SPARK_SHA512=51a2473d09c74b6b755d3c4158275922fe4fed9c3801d9e48ade6083dc03b45693274020fe0fcf2be2a607a6a828f7159f78609ef913049e98c1882d2d0aab5f
       HADOOP_AWS_URL=https://repo1.maven.org/maven2/org/apache/hadoop/hadoop-aws/3.5.0/hadoop-aws-3.5.0.jar
       HADOOP_AWS_SHA512=68d112702267efaec0ed88fc1b9a0cf93fb6175f4cce2f6d72822c3ceda03651e9299d2284ec1a747f36671a5f47e0501884f9a7e218b3a2a530a00f77a99333
@@ -76,14 +80,33 @@ write_files:
       FILES=/run/kumo-files/recipe
 
       # Java 21: Spark 4.3 needs 17.0.11 or later. Headless, because nothing
-      # here draws a window. Python is the cloud image's own, for PySpark.
-      apt-get install -y -q --no-install-recommends openjdk-21-jre-headless python3
+      # here draws a window. Python is the cloud image's own, for PySpark, with
+      # Ubuntu's pyarrow and pandas: Spark 4 runs Python UDFs through Arrow by
+      # default, so without pyarrow on the workers even a plain @udf fails with
+      # "No module named 'pyarrow'", and pandas_udf, mapInPandas and
+      # applyInPandas need both. PySpark 4.3 wants pyarrow 18 or later and
+      # pandas 2.2 or later, and does not support pandas 3 yet; 26.04 has
+      # pyarrow 23 and pandas 2.3 (universe). No recommends: python3-pandas
+      # would pull in matplotlib and the rest of a desktop stack.
+      apt-get install -y -q --no-install-recommends openjdk-21-jre-headless python3 \
+      	python3-pyarrow python3-pandas
 
+      # A transfer under 100 KB/s for a minute is abandoned rather than left to
+      # run into the build's timeout; fetch_any then tries the next mirror.
       fetch() { # url sha512 dest
-      	curl -fsSL --retry 5 --retry-delay 5 -o "$3" "$1"
+      	curl -fsSL --retry 5 --retry-delay 5 --speed-limit 102400 --speed-time 60 -o "$3" "$1"
       	echo "$2  $3" | sha512sum -c --quiet -
       }
-      fetch "$SPARK_URL" "$SPARK_SHA512" /var/tmp/spark.tgz
+      fetch_any() { # "urls" sha512 dest
+      	local url
+      	for url in $1; do
+      		echo "fetching $url" >/dev/console
+      		fetch "$url" "$2" "$3" && return 0
+      		echo "fetch failed: $url" >/dev/console
+      	done
+      	return 1
+      }
+      fetch_any "$SPARK_URLS" "$SPARK_SHA512" /var/tmp/spark.tgz
       tar -xzf /var/tmp/spark.tgz -C /opt
       rm /var/tmp/spark.tgz
       mv "/opt/$SPARK_DIST" "/opt/spark-$SPARK_VERSION"
@@ -121,11 +144,14 @@ write_files:
       	sed -n 's/.*version \([0-9][0-9.]*\).*/\1/p' | head -1)
       [ "$release" = "$SPARK_VERSION" ]
       python3 --version >/dev/console
+      python3 -c 'import pyarrow, pandas; print("pyarrow", pyarrow.__version__, "pandas", pandas.__version__)' >/dev/console
 
       {
       	printf 'engine_release=%s\nengine_package=%s\n' "$release" "$SPARK_DIST"
       	printf 'java=%s\npython=%s\nhadoop_aws=3.5.0\naws_sdk_bundle=2.35.4\nanalyticsaccelerator_s3=1.3.1\n' \
       		"$(dpkg-query -W -f='${Version}' openjdk-21-jre-headless)" "$(python3 -c 'import platform; print(platform.python_version())')"
+      	printf 'pyarrow=%s\npandas=%s\n' \
+      		"$(dpkg-query -W -f='${Version}' python3-pyarrow)" "$(dpkg-query -W -f='${Version}' python3-pandas)"
       } >>/etc/kumo-image
 
       # A node never installs a snap; see the Kubernetes recipe.

@@ -7,8 +7,8 @@
 # section 4) -- as a master, a worker and a history server in one VM, and
 # checks what the image is supposed to make true:
 #   - the master answers and the worker registers ALIVE
-#   - SparkPi (the JVM path) and a PySpark job (the Python path) run, with
-#     authentication and encryption on
+#   - SparkPi (the JVM path) and a PySpark job (the Python path, its Arrow
+#     UDFs included) run, with authentication and encryption on
 #   - a client with the wrong secret is refused
 #   - nothing listens on the REST submission port
 #   - the history server lists both jobs from their event logs
@@ -152,6 +152,7 @@ say ""
 say "master            $(marker KUMO-SPARK-MASTER)"
 say "SparkPi           $(marker KUMO-SPARK-PI)"
 say "PySpark sum       $(marker KUMO-SPARK-PYSPARK)"
+say "Arrow path        $(marker KUMO-SPARK-ARROW) (udf, pandas_udf, toPandas)"
 say "s3a               $(marker KUMO-SPARK-S3A)"
 say "wrong secret      $(marker KUMO-SPARK-WRONG-SECRET)"
 say "  because         $(marker KUMO-SPARK-WRONG-SECRET-WHY | tr '_' ' ')"

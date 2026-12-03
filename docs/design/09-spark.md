@@ -252,14 +252,19 @@ cluster `degraded` with the reason, and one good pass makes it `active` again.
 `packaging/images/spark-4.3/`, on the shared build (`packaging/images/lib/`)
 and published gzipped by `engine-images.yml` as `spark-4.3-<date>`:
 
-- Ubuntu 26.04, OpenJDK 21, Python 3 with the PySpark of the same release;
+- Ubuntu 26.04, OpenJDK 21, Python 3 with the PySpark of the same release,
+  and Ubuntu's `pyarrow` and `pandas`: Spark 4 runs even a plain Python UDF
+  through Arrow by default, so without them on the workers every `@udf`
+  fails, and `pandas_udf` and `mapInPandas` need both (added 2026-12-03,
+  found running a notebook as the driver);
 - Spark 4.3.0 (`bin-hadoop3`) from the Apache archive, its SHA-512 pinned;
 - `hadoop-aws` and the AWS SDK bundle of the matching Hadoop version, pinned,
   so `s3a://` needs no download at run time;
 - systemd units for the master, the worker and the history server, enabled by
   the seed for the node's role only;
 - `verify.sh`: boots the image as master and worker in one VM, runs SparkPi
-  and a PySpark job with authentication and encryption on, and checks the
+  and a PySpark job (a default `@udf`, a `pandas_udf` and `toPandas`
+  included) with authentication and encryption on, and checks the
   history server lists them.
 
 Expected about 1.2 GB gzipped, under GitHub's 2 GiB asset limit.
