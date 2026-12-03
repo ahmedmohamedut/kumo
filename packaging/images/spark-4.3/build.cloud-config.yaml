@@ -8,9 +8,9 @@
 #
 # The image is the same for a master and a worker; the seed decides which. It
 # carries everything a node needs and nothing that makes it one cluster's:
-# Ubuntu 26.04, OpenJDK 21, Spark 4.3.0 with PySpark, the S3 connector, and
-# systemd units for master, worker and history server, all disabled. No
-# secret, no configuration, no cluster.
+# Ubuntu 26.04, OpenJDK 21, Spark 4.3.0 with PySpark (and pyarrow and pandas
+# for its Arrow path), the S3 connector, and systemd units for master, worker
+# and history server, all disabled. No secret, no configuration, no cluster.
 
 ssh_pwauth: false
 disable_root: true
@@ -76,8 +76,16 @@ write_files:
       FILES=/run/kumo-files/recipe
 
       # Java 21: Spark 4.3 needs 17.0.11 or later. Headless, because nothing
-      # here draws a window. Python is the cloud image's own, for PySpark.
-      apt-get install -y -q --no-install-recommends openjdk-21-jre-headless python3
+      # here draws a window. Python is the cloud image's own, for PySpark, with
+      # Ubuntu's pyarrow and pandas: Spark 4 runs Python UDFs through Arrow by
+      # default, so without pyarrow on the workers even a plain @udf fails with
+      # "No module named 'pyarrow'", and pandas_udf, mapInPandas and
+      # applyInPandas need both. PySpark 4.3 wants pyarrow 18 or later and
+      # pandas 2.2 or later, and does not support pandas 3 yet; 26.04 has
+      # pyarrow 23 and pandas 2.3 (universe). No recommends: python3-pandas
+      # would pull in matplotlib and the rest of a desktop stack.
+      apt-get install -y -q --no-install-recommends openjdk-21-jre-headless python3 \
+      	python3-pyarrow python3-pandas
 
       fetch() { # url sha512 dest
       	curl -fsSL --retry 5 --retry-delay 5 -o "$3" "$1"
@@ -121,11 +129,14 @@ write_files:
       	sed -n 's/.*version \([0-9][0-9.]*\).*/\1/p' | head -1)
       [ "$release" = "$SPARK_VERSION" ]
       python3 --version >/dev/console
+      python3 -c 'import pyarrow, pandas; print("pyarrow", pyarrow.__version__, "pandas", pandas.__version__)' >/dev/console
 
       {
       	printf 'engine_release=%s\nengine_package=%s\n' "$release" "$SPARK_DIST"
       	printf 'java=%s\npython=%s\nhadoop_aws=3.5.0\naws_sdk_bundle=2.35.4\nanalyticsaccelerator_s3=1.3.1\n' \
       		"$(dpkg-query -W -f='${Version}' openjdk-21-jre-headless)" "$(python3 -c 'import platform; print(platform.python_version())')"
+      	printf 'pyarrow=%s\npandas=%s\n' \
+      		"$(dpkg-query -W -f='${Version}' python3-pyarrow)" "$(dpkg-query -W -f='${Version}' python3-pandas)"
       } >>/etc/kumo-image
 
       # A node never installs a snap; see the Kubernetes recipe.

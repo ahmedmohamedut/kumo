@@ -15,6 +15,7 @@ shares and how images are published.
 | Ubuntu | 26.04 LTS, one kernel, no headers, no snapd | `cloud-images.ubuntu.com/resolute` |
 | OpenJDK | 21, headless | Ubuntu |
 | Python | the release's `python3`, for PySpark | Ubuntu |
+| `pyarrow`, `pandas` | the release's (`python3-pyarrow` 23, `python3-pandas` 2.3), for PySpark's Arrow path: Python UDFs, `pandas_udf`, `toPandas` | Ubuntu (universe) |
 | Spark, with PySpark | 4.3.0 (`bin-hadoop3`, Hadoop 3.5.0), SHA-512 pinned | `archive.apache.org` |
 | `hadoop-aws` | 3.5.0, SHA-512 pinned | Maven Central |
 | AWS SDK v2 bundle | 2.35.4, SHA-512 pinned | Maven Central |
@@ -54,7 +55,8 @@ VM, with a seed configuring what a cluster's will (`verify.cloud-config.yaml`),
 and checks in the guest:
 
 - the master answers and the worker registers `ALIVE`;
-- SparkPi and a PySpark job run with authentication and encryption on;
+- SparkPi and a PySpark job run with authentication and encryption on, the
+  job's Arrow path included (a default `@udf`, a `pandas_udf` and `toPandas`);
 - a client with the wrong secret is refused;
 - nothing listens on the REST submission port (6066);
 - the history server lists both jobs from their event logs;

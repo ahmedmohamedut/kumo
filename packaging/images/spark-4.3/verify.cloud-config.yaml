@@ -95,6 +95,19 @@ write_files:
       spark = SparkSession.builder.appName("kumo-verify-pyspark").getOrCreate()
       total = spark.range(1, 101).groupBy().sum("id").collect()[0][0]
       print("KUMO-PYSPARK-SUM=%d" % total)
+      # The Arrow path, on the executors: a plain @udf (Spark 4 sends it
+      # through Arrow by default), a pandas_udf and toPandas. Each needs
+      # pyarrow, the last two pandas, on the node.
+      from pyspark.sql.functions import col, pandas_udf, udf
+      plus_one = udf(lambda v: v + 1, "long")
+      @pandas_udf("long")
+      def double(v):
+          return v * 2
+      ids = spark.range(1, 101)
+      arrow_udf = ids.select(plus_one(col("id")).alias("v")).groupBy().sum("v").collect()[0][0]
+      pandas_sum = ids.select(double(col("id")).alias("v")).groupBy().sum("v").collect()[0][0]
+      to_pandas = int(ids.toPandas()["id"].sum())
+      print("KUMO-PYSPARK-ARROW=%d,%d,%d" % (arrow_udf, pandas_sum, to_pandas))
       # s3a loads: the S3 filesystem and every class it needs are on the
       # classpath. Its endpoint answers nothing, so a connection error is
       # fine; a missing class is the image's fault (M9.8 found one).
@@ -118,6 +131,9 @@ write_files:
       sum=$(sed -n 's/^KUMO-PYSPARK-SUM=//p' /var/log/spark/verify-py.out)
       [ "$sum" = 5050 ] || fail "the PySpark job gave '${sum}'; see /var/log/spark/verify-py.log"
       say "KUMO-SPARK-PYSPARK=$sum"
+      arrow=$(sed -n 's/^KUMO-PYSPARK-ARROW=//p' /var/log/spark/verify-py.out)
+      [ "$arrow" = 5150,10100,5050 ] || fail "the Arrow path gave '${arrow}' (udf, pandas_udf, toPandas); see /var/log/spark/verify-py.log"
+      say "KUMO-SPARK-ARROW=$arrow"
       s3a=$(sed -n 's/^KUMO-S3A=//p' /var/log/spark/verify-py.out)
       case "$s3a" in S3AFileSystem | loaded) ;; *) fail "s3a does not load (${s3a:-no answer}); see /var/log/spark/verify-py.log" ;; esac
       say "KUMO-SPARK-S3A=$s3a"
