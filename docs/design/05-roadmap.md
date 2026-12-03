@@ -324,6 +324,13 @@ Design: `09-spark.md`. **Approved 2026-11-20. Built: M9.0 to M9.8, the real-node
 - [x] **Release v0.5.0** with the Spark module on by default, once the fixed image release exists for its notes and `docs/install.md` to point at.
   Done: tagged on the merge of this roadmap entry.
 
+### M9.9 Spark 4.2 with Delta Lake
+
+Owner's decision 2026-12-03 (`09-spark.md` S2, S14): Delta Lake has no release for Spark 4.3, so a Spark 4.2.1 image carries Delta 4.4.1 beside the 4.3 one.
+
+- [ ] **M9.9 Spark 4.2 image and Delta Lake**: `packaging/images/spark-4.2/` (Spark 4.2.1, the 4.3 recipe's S3 jars, pyarrow and pandas, `delta-spark_4.2_2.13` and `delta-storage` 4.4.1 pinned by SHA-512), in `engine-images.yml`; the client configuration of a 4.2 cluster sets the Delta extension and catalog and names the jars a driver needs (`sparkcloudinit.DeltaRelease`).
+  AC: `verify.sh` passes with a Delta table written, appended to, merged into, updated and read at version 0 on the executors; unit tests: Delta settings for 4.2 and none for 4.3, a malformed version refused; a 4.2 cluster created beside a 4.3 image gets Delta, the default (4.3) does not.
+
 ## Post-v0.1 backlog (do not start without approval)
 
 Volumes & snapshots · security groups (nwfilter) · bridged/VLAN networks · SSH-key rotation · instance resize · multi-host · ~~S3 (RustFS)~~ (now M6) · ~~RDS-like (Postgres/MySQL)~~ (now M7, Postgres only) · Redis · NATS/ActiveMQ · OpenBao secrets · ~~Kubernetes clusters~~ (now M8) · metrics (Prometheus) · audit log · OIDC login.

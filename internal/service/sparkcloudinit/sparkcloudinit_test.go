@@ -45,7 +45,8 @@ func worker() sparkcloudinit.WorkerRequest {
 func client() sparkcloudinit.ClientRequest {
 	c := s3()
 	return sparkcloudinit.ClientRequest{
-		ClusterID: clusterID, Endpoint: "etl.default", Secret: secret, S3: &c, EventLogBucket: "spark-logs",
+		ClusterID: clusterID, SparkVersion: "4.3", Endpoint: "etl.default", Secret: secret, S3: &c,
+		EventLogBucket: "spark-logs",
 	}
 }
 
@@ -207,6 +208,54 @@ func TestClientConfig(t *testing.T) {
 	}
 }
 
+// Delta Lake is on exactly for a Spark minor whose image carries it, and the
+// file names the jars a driver outside the cluster needs.
+func TestClientConfigDelta(t *testing.T) {
+	t.Parallel()
+	release, ok := sparkcloudinit.DeltaRelease("4.2")
+	if !ok || release != "4.4.1" {
+		t.Fatalf("DeltaRelease(4.2) = %q, %v", release, ok)
+	}
+	req := client()
+	req.SparkVersion = "4.2"
+	out, err := sparkcloudinit.ClientConfig(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := props(out.Value())
+	for key, want := range map[string]string{
+		"spark.sql.extensions":            "io.delta.sql.DeltaSparkSessionExtension",
+		"spark.sql.catalog.spark_catalog": "org.apache.spark.sql.delta.catalog.DeltaCatalog",
+	} {
+		if p[key] != want {
+			t.Errorf("%s = %q, want %q", key, p[key], want)
+		}
+	}
+	for _, jar := range []string{"delta-spark_4.2_2.13-4.4.1.jar", "delta-storage-4.4.1.jar"} {
+		if !strings.Contains(out.Value(), jar) {
+			t.Errorf("the file does not name %s", jar)
+		}
+	}
+
+	// 4.3 has no Delta release, so its image has no Delta and neither does its
+	// file: the catalog setting without the jars would break every session.
+	if _, ok := sparkcloudinit.DeltaRelease("4.3"); ok {
+		t.Error("DeltaRelease(4.3) reports a release")
+	}
+	out, err = sparkcloudinit.ClientConfig(client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for key := range props(out.Value()) {
+		if strings.HasPrefix(key, "spark.sql.") {
+			t.Errorf("%s set for Spark 4.3", key)
+		}
+	}
+	if strings.Contains(out.Value(), "Delta") {
+		t.Error("the 4.3 file mentions Delta")
+	}
+}
+
 func TestHTTPSEndpointTurnsSSLOn(t *testing.T) {
 	t.Parallel()
 	req := client()
@@ -272,6 +321,9 @@ func TestRefusals(t *testing.T) {
 		"one-label endpoint":               func(r *sparkcloudinit.ClientRequest) { r.Endpoint = "etl" },
 		"endpoint newline":                 func(r *sparkcloudinit.ClientRequest) { r.Endpoint = "etl.default\nx" },
 		"event log without object storage": func(r *sparkcloudinit.ClientRequest) { r.S3 = nil },
+		"no spark version":                 func(r *sparkcloudinit.ClientRequest) { r.SparkVersion = "" },
+		"patch spark version":              func(r *sparkcloudinit.ClientRequest) { r.SparkVersion = "4.2.1" },
+		"hostile spark version":            func(r *sparkcloudinit.ClientRequest) { r.SparkVersion = "4.2\nspark.authenticate false" },
 	}
 	for name, mutate := range clients {
 		req := client()

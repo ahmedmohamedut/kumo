@@ -364,6 +364,14 @@ The download is 1.7 GB and the image takes 2.9 GiB in the images pool. Once it
 is `available`, `kumod doctor` reports `ok spark (on (Spark 4.3))`. To build the
 image yourself instead, see `packaging/images/spark-4.3/README.md`.
 
+**Delta Lake** needs a Spark 4.2 cluster: Delta has no release for Spark 4.3
+yet. Import a `spark-4.2-<date>` image the same way, with
+`"engine_version": "4.2"` (or build it, `packaging/images/spark-4.2/README.md`),
+and pick Spark 4.2 when you create the cluster. Its client configuration turns
+Delta on, so `format("delta")` and `CREATE TABLE ... USING delta` work; a driver
+outside the cluster also needs the two Delta jars the file names in its
+Spark's `jars/`.
+
 Each node is a VM: a master of `kumo.medium` and two workers of `kumo.large`
 (the defaults) take 20 GiB of memory. A worker offers executors its vCPUs and
 its memory less 1 GiB. A cluster is active, every worker registered, about a
