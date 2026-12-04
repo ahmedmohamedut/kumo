@@ -264,6 +264,20 @@ and published gzipped by `engine-images.yml` as `spark-4.3-<date>`:
 
 Expected about 1.2 GB gzipped, under GitHub's 2 GiB asset limit.
 
+**Spark 4.2 with Delta Lake.** `packaging/images/spark-4.2-delta/`, published as
+`spark-4.2-delta-<date>` and imported with `engine_version=4.2`, is the same
+image on Spark 4.2.1 with Delta Lake 4.4.1 (`delta-spark_4.2_2.13` and
+`delta-storage`, SHA-512 pinned, and Delta's Python API in the system Python).
+It is a second minor beside 4.3 (S2), because Delta is built per Spark minor and
+its newest release stops at 4.2; when Delta supports 4.3, Delta moves into the
+4.3 image. Nothing in kumod changes: a cluster asks for `spark_version: "4.2"`
+and gets this image. Delta is **not** switched on in the seed's
+`spark-defaults.conf`, which is the same for every image and would break every
+query on a node without Delta's jars; a session enables it with
+`spark.sql.extensions` and `spark.sql.catalog.spark_catalog` (the recipe's
+README). `verify.sh` adds a Delta round trip on the cluster: write, MERGE,
+delete, read at version 0, history.
+
 ## 8. API (`/api/v1/spark`)
 
 | Method and path | Who | What |

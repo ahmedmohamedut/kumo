@@ -176,7 +176,10 @@ GORELEASER ?= github.com/goreleaser/goreleaser/v2@v2.18.3
 
 .PHONY: release-snapshot
 release-snapshot: ## Build the release artifacts locally, without publishing
-	$(GO) run $(GORELEASER) release --snapshot --clean --skip=publish
+	# GoReleaser takes the newest tag on HEAD, which can be an engine image's
+	# (spark-4.3-20261203) and is not semver; name Kumo's own instead.
+	GORELEASER_CURRENT_TAG=$$(git describe --tags --abbrev=0 --match 'v*') \
+		$(GO) run $(GORELEASER) release --snapshot --clean --skip=publish
 	@echo "artifacts in dist/"
 
 .PHONY: release-check
